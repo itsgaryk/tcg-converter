@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PTCGL Same-Set Base / Standard Lowest Converter</title>
+  <title>PTCGL Base Rarity Converter</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -151,9 +151,9 @@
 </head>
 <body>
   <div class="container">
-    <h1>PTCGL Same-Set Base / Standard Lowest Converter</h1>
+    <h1>PTCGL Base Rarity Converter</h1>
     <p class="subtitle">
-      Checks the same set first for a base/lowest rarity print; if none exists there, picks the lowest rarity in Standard format (regulation mark H or later).
+      Converts each card to the lowest rarity print of the same card, from any set. Standard cards only use Standard prints (regulation mark H or later).
     </p>
 
     <div class="controls">
@@ -203,8 +203,8 @@ Total Cards: 60</textarea>
     <div class="notes">
       <strong>Conversion &amp; Import Notes</strong>
       <ul id="logList">
-        <li>Step 1: Looks for a print of the card in the input set code with the lowest rarity (Common preferred).</li>
-        <li>Step 2: If no print is found in that set, looks for the lowest rarity among Standard-legal prints (regulation mark H or later).</li>
+        <li>Picks the lowest rarity print of the same card; ties go to the earliest release.</li>
+        <li>Standard cards only use Standard-legal prints (regulation mark H or later).</li>
         <li>Every converted card line includes a set code and collector number.</li>
       </ul>
     </div>
@@ -248,8 +248,8 @@ Total Cards: 60</textarea>
 
     function resetLogs() {
       logListEl.innerHTML = "";
-      addLog("Step 1: Looks for a print of the card in the input set code with the lowest rarity (Common preferred).");
-      addLog("Step 2: If no print is found in that set, looks for the lowest rarity among Standard-legal prints (regulation mark H or later).");
+      addLog("Picks the lowest rarity print of the same card; ties go to the earliest release.");
+      addLog("Standard cards only use Standard-legal prints (regulation mark H or later).");
       addLog("Every converted card line includes a set code and collector number.");
     }
 
@@ -310,16 +310,20 @@ Total Cards: 60</textarea>
           const card = await detailRes.json();
           const setId = card.set && card.set.id ? card.set.id : "";
           const fullSet = await getSetInfo(setId);
-          const abbr =
+          // TCG Pocket cards can't be imported into PTCGL
+          if (fullSet?.serie?.id === "tcgp") return null;
+
+          const code =
             fullSet?.abbreviation?.official ||
             fullSet?.tcgOnline ||
-            card.set?.abbreviation?.official ||
-            setId;
+            card.set?.abbreviation?.official;
+          const abbr = code || setId;
 
           return {
             ...card,
             _setId: String(setId).toUpperCase(),
             _setAbbr: String(abbr || setId || "").toUpperCase(),
+            _hasCode: Boolean(code),
             _releaseTs: parseReleaseTimestamp(
               (fullSet && fullSet.releaseDate) || (card.set && card.set.releaseDate) || ""
             )
@@ -333,54 +337,76 @@ Total Cards: 60</textarea>
     }
 
     function rarityRank(rarity) {
-      const idx = RARITY_ORDER.indexOf(rarity || "");
+      // TCGdex capitalisation varies ("Double rare"), so compare in lower case
+      const wanted = String(rarity || "").toLowerCase();
+      const idx = RARITY_ORDER.findIndex((r) => r.toLowerCase() === wanted);
       return idx === -1 ? RARITY_ORDER.length : idx;
     }
 
-    function pickLowestFromPool(pool, preferRecent = false) {
-      if (!pool.length) return null;
+    function normalizeNumber(num) {
+      return String(num || "").trim().toUpperCase().replace(/^0+(?=\d)/, "");
+    }
 
+    // Two prints are the same card if they play the same. Pokémon can share a
+    // name but differ, so compare their stats; Trainers and Energy go by name.
+    // Effect text is ignored because its wording changes between reprints.
+    function cardIdentity(card) {
+      const name = String(card.name || "").toLowerCase();
+      if (card.category !== "Pokemon") return name;
+
+      return JSON.stringify([
+        name,
+        card.hp,
+        card.types || [],
+        card.stage || "",
+        (card.abilities || []).map((a) => String(a.name || "").toLowerCase()),
+        (card.attacks || []).map((a) => [
+          String(a.name || "").toLowerCase(),
+          [...(a.cost || [])].sort(),
+          String(a.damage ?? "").replace("×", "x")
+        ])
+      ]);
+    }
+
+    function findSourcePrint(candidates, setCode, num) {
+      const code = String(setCode || "").trim().toUpperCase();
+      const wanted = normalizeNumber(num);
+      return candidates.find(
+        (c) => (c._setAbbr === code || c._setId === code) && normalizeNumber(c.localId) === wanted
+      );
+    }
+
+    function pickBasePrint(pool) {
       return [...pool].sort((a, b) => {
+        // Prefer sets that have a PTCGL set code
+        if (a._hasCode !== b._hasCode) return a._hasCode ? -1 : 1;
+
         const rankDiff = rarityRank(a.rarity) - rarityRank(b.rarity);
         if (rankDiff !== 0) return rankDiff;
 
-        if (preferRecent && b._releaseTs !== a._releaseTs) {
-          return b._releaseTs - a._releaseTs;
-        }
+        if (a._releaseTs !== b._releaseTs) return a._releaseTs - b._releaseTs;
 
-        const idA = String(a.localId || "");
-        const idB = String(b.localId || "");
-        return idA.localeCompare(idB, undefined, { numeric: true });
+        return String(a.localId || "").localeCompare(String(b.localId || ""), undefined, {
+          numeric: true
+        });
       })[0];
     }
 
-    function chooseCardPrint(candidates, targetSetCode) {
+    function chooseCardPrint(candidates, setCode, num) {
       if (!candidates.length) return null;
 
-      const normalizedTarget = String(targetSetCode || "").trim().toUpperCase();
-      if (normalizedTarget) {
-        const sameSetPool = candidates.filter(
-          (c) => c._setAbbr === normalizedTarget || c._setId === normalizedTarget
-        );
-        if (sameSetPool.length > 0) {
-          return {
-            card: pickLowestFromPool(sameSetPool, false),
-            source: "same-set"
-          };
-        }
+      const source = findSourcePrint(candidates, setCode, num);
+      // Without the source print, only continue if the name means one card
+      if (!source && new Set(candidates.map(cardIdentity)).size > 1) {
+        return { card: null };
       }
 
-      const standardPool = candidates.filter(isStandardLegal);
-      if (standardPool.length > 0) {
-        return {
-          card: pickLowestFromPool(standardPool, true),
-          source: "standard-lowest"
-        };
-      }
+      const identity = cardIdentity(source || candidates[0]);
+      const sameCard = candidates.filter((c) => cardIdentity(c) === identity);
+      const standardPrints = sameCard.filter(isStandardLegal);
 
       return {
-        card: pickLowestFromPool(candidates, true),
-        source: "all-prints-fallback"
+        card: pickBasePrint(standardPrints.length ? standardPrints : sameCard)
       };
     }
 
@@ -388,7 +414,7 @@ Total Cards: 60</textarea>
       const setCode = String(
         chosen._setAbbr || chosen._setId || fallbackSet || "SET"
       ).toUpperCase();
-      const cardNum = String(chosen.localId || fallbackNum || "1");
+      const cardNum = normalizeNumber(chosen.localId || fallbackNum || "1");
       return `${setCode} ${cardNum}`;
     }
 
@@ -425,27 +451,21 @@ Total Cards: 60</textarea>
           statusEl.textContent = `Checking "${cardName}"...`;
 
           const candidates = await getCardCandidates(cardName);
-          const selection = chooseCardPrint(candidates, origSet);
+          const selection = chooseCardPrint(candidates, origSet, origNum);
 
           if (!selection || !selection.card) {
             const fallbackSetAndNum = `${(origSet || "UNK").toUpperCase()} ${origNum || "0"}`.trim();
             outputLines.push(`${qty} ${cardName} ${fallbackSetAndNum}`);
-            addLog(`No TCGdex match for "${cardName}" — kept ${fallbackSetAndNum}.`);
+            addLog(
+              selection
+                ? `Couldn't tell which "${cardName}" ${fallbackSetAndNum} is — kept it unchanged.`
+                : `No TCGdex match for "${cardName}" — kept ${fallbackSetAndNum}.`
+            );
             continue;
           }
 
           const setAndNum = formatSetAndNumber(selection.card, origSet, origNum);
           outputLines.push(`${qty} ${cardName} ${setAndNum}`);
-
-          if (selection.source === "standard-lowest") {
-            addLog(
-              `"${cardName}" not found in set ${origSet || "N/A"} — used Standard lowest rarity (${selection.card.rarity || "N/A"}, ${setAndNum}).`
-            );
-          } else if (selection.source === "all-prints-fallback") {
-            addLog(
-              `"${cardName}" had no match in ${origSet || "N/A"} or Standard-marked prints — used lowest available (${selection.card.rarity || "N/A"}, ${setAndNum}).`
-            );
-          }
         }
 
         outputEl.value = outputLines.join("\n");
