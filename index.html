@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PTCGL Same-Set Base / Standard Lowest Converter</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-text: #082f49;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --panel: #ffffff;
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #0284c7;
+        --accent-text: #ffffff;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 800px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    label {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 360px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.875rem;
+      background: transparent;
+      color: inherit;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: transparent;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    .notes {
+      margin-top: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 0.86rem;
+    }
+
+    .notes ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PTCGL Same-Set Base / Standard Lowest Converter</h1>
+    <p class="subtitle">
+      Checks the same set first for a base/lowest rarity print; if none exists there, picks the lowest rarity in Standard format (regulation mark H or later).
+    </p>
+
+    <div class="controls">
+      <button id="convertBtn" class="primary" type="button">Convert Deck</button>
+      <button id="copyBtn" type="button">Copy Output</button>
+      <span id="status" class="status">Ready</span>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <label for="inputDeck">Input PTCGL Deck List</label>
+        <textarea id="inputDeck" spellcheck="false">Pokémon: 6
+3 Ceruledge ex PRE 147
+1 Fezandipiti ex ASC 288
+2 Lunatone MEG 74
+1 Charcadet PFL 19
+3 Charcadet SSP 32
+2 Solrock MEG 75
+
+Trainer: 10
+2 Boss's Orders RCL 189
+3 Carmine TWM 204
+4 Fighting Gong MEG 168
+2 Adventure Lantern DLR 126
+4 Explorer's Guidance TEF 200
+2 Buddy-Buddy Poffin MEG 167
+4 Ultra Ball PLF 122
+3 Night Stretcher MEG 173
+2 Poké Pad POR 113
+2 Prism Tower CRI 111
+
+Energy: 4
+10 Basic {F} Energy MEE 14
+1 Legacy Energy TWM 167
+2 Basic {L} Energy MEE 12
+7 Basic {R} Energy MEE 10
+
+Total Cards: 60</textarea>
+      </div>
+
+      <div class="panel">
+        <label for="outputDeck">Converted Output (Set &amp; Number Included)</label>
+        <textarea id="outputDeck" readonly spellcheck="false" placeholder="Converted deck list will appear here..."></textarea>
+      </div>
+    </div>
+
+    <div class="notes">
+      <strong>Conversion &amp; Import Notes</strong>
+      <ul id="logList">
+        <li>Step 1: Looks for a print of the card in the input set code with the lowest rarity (Common preferred).</li>
+        <li>Step 2: If no print is found in that set, looks for the lowest rarity among Standard-legal prints (regulation mark H or later).</li>
+        <li>Every converted card line includes a set code and collector number.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "https://api.tcgdex.net/v2/en";
+    const LINE_REGEX = /^(\d+)\s+(.+?)(?:\s+([A-Z0-9]{2,5})\s+([A-Za-z0-9-]+))?$/;
+
+    // Post-April 2026 Standard rotation allows regulation mark H and later
+    const LEGAL_STANDARD_MARKS = new Set(["H", "I", "J", "K", "L", "M", "N"]);
+
+    const RARITY_ORDER = [
+      "Common",
+      "Uncommon",
+      "Rare",
+      "Holo Rare",
+      "Double Rare",
+      "ACE SPEC Rare",
+      "Ultra Rare",
+      "Illustration Rare",
+      "Special Illustration Rare",
+      "Hyper Rare"
+    ];
+
+    const cardCache = new Map();
+    const setCache = new Map();
+
+    const inputEl = document.getElementById("inputDeck");
+    const outputEl = document.getElementById("outputDeck");
+    const statusEl = document.getElementById("status");
+    const logListEl = document.getElementById("logList");
+    const convertBtn = document.getElementById("convertBtn");
+    const copyBtn = document.getElementById("copyBtn");
+
+    function addLog(message) {
+      const li = document.createElement("li");
+      li.textContent = message;
+      logListEl.appendChild(li);
+    }
+
+    function resetLogs() {
+      logListEl.innerHTML = "";
+      addLog("Step 1: Looks for a print of the card in the input set code with the lowest rarity (Common preferred).");
+      addLog("Step 2: If no print is found in that set, looks for the lowest rarity among Standard-legal prints (regulation mark H or later).");
+      addLog("Every converted card line includes a set code and collector number.");
+    }
+
+    async function getSetInfo(setId) {
+      if (!setId) return null;
+      if (setCache.has(setId)) {
+        return setCache.get(setId);
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/sets/${encodeURIComponent(setId)}`);
+        if (!res.ok) {
+          setCache.set(setId, null);
+          return null;
+        }
+        const data = await res.json();
+        setCache.set(setId, data);
+        return data;
+      } catch {
+        setCache.set(setId, null);
+        return null;
+      }
+    }
+
+    function parseReleaseTimestamp(dateStr) {
+      if (!dateStr || typeof dateStr !== "string") return 0;
+      const parsed = Date.parse(dateStr);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function isStandardLegal(card) {
+      const mark = String(card.regulationMark || "").trim().toUpperCase();
+      if (!mark) return false;
+      return LEGAL_STANDARD_MARKS.has(mark);
+    }
+
+    async function getCardCandidates(cardName) {
+      const key = cardName.toLowerCase();
+      if (cardCache.has(key)) {
+        return cardCache.get(key);
+      }
+
+      const url = `${API_BASE}/cards?name=${encodeURIComponent(cardName)}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} while searching "${cardName}"`);
+      }
+
+      const briefs = await res.json();
+      const exactMatches = Array.isArray(briefs)
+        ? briefs.filter((item) => (item.name || "").toLowerCase() === key)
+        : [];
+
+      const details = await Promise.all(
+        exactMatches.map(async (brief) => {
+          const detailRes = await fetch(`${API_BASE}/cards/${encodeURIComponent(brief.id)}`);
+          if (!detailRes.ok) return null;
+          const card = await detailRes.json();
+          const setId = card.set && card.set.id ? card.set.id : "";
+          const fullSet = await getSetInfo(setId);
+          const abbr =
+            (fullSet && fullSet.abbreviation) ||
+            (card.set && card.set.abbreviation) ||
+            setId;
+
+          return {
+            ...card,
+            _setId: String(setId).toUpperCase(),
+            _setAbbr: String(abbr || setId || "").toUpperCase(),
+            _releaseTs: parseReleaseTimestamp(
+              (fullSet && fullSet.releaseDate) || (card.set && card.set.releaseDate) || ""
+            )
+          };
+        })
+      );
+
+      const valid = details.filter(Boolean);
+      cardCache.set(key, valid);
+      return valid;
+    }
+
+    function rarityRank(rarity) {
+      const idx = RARITY_ORDER.indexOf(rarity || "");
+      return idx === -1 ? RARITY_ORDER.length : idx;
+    }
+
+    function pickLowestFromPool(pool, preferRecent = false) {
+      if (!pool.length) return null;
+
+      return [...pool].sort((a, b) => {
+        const rankDiff = rarityRank(a.rarity) - rarityRank(b.rarity);
+        if (rankDiff !== 0) return rankDiff;
+
+        if (preferRecent && b._releaseTs !== a._releaseTs) {
+          return b._releaseTs - a._releaseTs;
+        }
+
+        const idA = String(a.localId || "");
+        const idB = String(b.localId || "");
+        return idA.localeCompare(idB, undefined, { numeric: true });
+      })[0];
+    }
+
+    function chooseCardPrint(candidates, targetSetCode) {
+      if (!candidates.length) return null;
+
+      const normalizedTarget = String(targetSetCode || "").trim().toUpperCase();
+      if (normalizedTarget) {
+        const sameSetPool = candidates.filter(
+          (c) => c._setAbbr === normalizedTarget || c._setId === normalizedTarget
+        );
+        if (sameSetPool.length > 0) {
+          return {
+            card: pickLowestFromPool(sameSetPool, false),
+            source: "same-set"
+          };
+        }
+      }
+
+      const standardPool = candidates.filter(isStandardLegal);
+      if (standardPool.length > 0) {
+        return {
+          card: pickLowestFromPool(standardPool, true),
+          source: "standard-lowest"
+        };
+      }
+
+      return {
+        card: pickLowestFromPool(candidates, true),
+        source: "all-prints-fallback"
+      };
+    }
+
+    function formatSetAndNumber(chosen, fallbackSet, fallbackNum) {
+      const setCode = String(
+        chosen._setAbbr || chosen._setId || fallbackSet || "SET"
+      ).toUpperCase();
+      const cardNum = String(chosen.localId || fallbackNum || "1");
+      return `${setCode} ${cardNum}`;
+    }
+
+    async function convertDeck() {
+      convertBtn.disabled = true;
+      resetLogs();
+      statusEl.textContent = "Fetching card data from TCGdex...";
+
+      const lines = inputEl.value.split(/\r?\n/);
+      const outputLines = [];
+
+      try {
+        for (let i = 0; i < lines.length; i++) {
+          const raw = lines[i];
+          const trimmed = raw.trim();
+
+          if (!trimmed || trimmed.endsWith(":") || trimmed.startsWith("Total Cards:")) {
+            outputLines.push(raw);
+            continue;
+          }
+
+          const match = trimmed.match(LINE_REGEX);
+          if (!match) {
+            outputLines.push(raw);
+            addLog(`Line ${i + 1} kept as-is (unrecognized format): "${trimmed}"`);
+            continue;
+          }
+
+          const qty = match[1];
+          const cardName = match[2].trim();
+          const origSet = match[3] || "";
+          const origNum = match[4] || "";
+
+          statusEl.textContent = `Checking "${cardName}"...`;
+
+          const candidates = await getCardCandidates(cardName);
+          const selection = chooseCardPrint(candidates, origSet);
+
+          if (!selection || !selection.card) {
+            const fallbackSetAndNum = `${(origSet || "UNK").toUpperCase()} ${origNum || "0"}`.trim();
+            outputLines.push(`${qty} ${cardName} ${fallbackSetAndNum}`);
+            addLog(`No TCGdex match for "${cardName}" — kept ${fallbackSetAndNum}.`);
+            continue;
+          }
+
+          const setAndNum = formatSetAndNumber(selection.card, origSet, origNum);
+          outputLines.push(`${qty} ${cardName} ${setAndNum}`);
+
+          if (selection.source === "standard-lowest") {
+            addLog(
+              `"${cardName}" not found in set ${origSet || "N/A"} — used Standard lowest rarity (${selection.card.rarity || "N/A"}, ${setAndNum}).`
+            );
+          } else if (selection.source === "all-prints-fallback") {
+            addLog(
+              `"${cardName}" had no match in ${origSet || "N/A"} or Standard-marked prints — used lowest available (${selection.card.rarity || "N/A"}, ${setAndNum}).`
+            );
+          }
+        }
+
+        outputEl.value = outputLines.join("\n");
+        statusEl.textContent = "Done";
+      } catch (err) {
+        statusEl.textContent = "Error during conversion";
+        addLog(`Error: ${err.message || err}`);
+      } finally {
+        convertBtn.disabled = false;
+      }
+    }
+
+    copyBtn.addEventListener("click", async () => {
+      if (!outputEl.value) return;
+      try {
+        await navigator.clipboard.writeText(outputEl.value);
+        const prev = statusEl.textContent;
+        statusEl.textContent = "Copied to clipboard";
+        setTimeout(() => {
+          statusEl.textContent = prev;
+        }, 1800);
+      } catch {
+        outputEl.select();
+        document.execCommand("copy");
+      }
+    });
+
+    convertBtn.addEventListener("click", convertDeck);
+  </script>
+</body>
+</html>
