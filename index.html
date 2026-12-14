@@ -311,8 +311,9 @@ Total Cards: 60</textarea>
           const setId = card.set && card.set.id ? card.set.id : "";
           const fullSet = await getSetInfo(setId);
           const abbr =
-            (fullSet && fullSet.abbreviation) ||
-            (card.set && card.set.abbreviation) ||
+            fullSet?.abbreviation?.official ||
+            fullSet?.tcgOnline ||
+            card.set?.abbreviation?.official ||
             setId;
 
           return {
